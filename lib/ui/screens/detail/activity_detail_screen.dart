@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/challenge_easter_egg_service.dart';
 import '../../../core/services/notification_service.dart';
+import '../../../core/utils/challenge_window.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../core/services/challenge_reward_service.dart';
 import '../../../core/utils/streak_calculator.dart';
@@ -17,12 +17,16 @@ import '../../../providers/analytics_provider.dart';
 import '../../../providers/completion_provider.dart';
 import '../../../providers/gamification_provider.dart';
 import '../../../providers/gamification_settings_provider.dart';
+import '../../../providers/today_provider.dart';
 import '../../../providers/ui_state_provider.dart';
 import '../../../core/services/photo_service.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/contribution_grid.dart';
 import '../../widgets/day_completion_toast.dart';
 import '../../widgets/egg_celebration.dart';
 import '../../widgets/note_sheet.dart';
+import '../../widgets/photo_image.dart';
+import '../../widgets/year_switcher.dart';
 import '../create/create_activity_sheet.dart';
 
 class ActivityDetailScreen extends ConsumerWidget {
@@ -60,6 +64,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   String? _summaryMarker;
   String? _eggCelebrationMarker;
   bool _dialogCallbackScheduled = false;
+  int? _year;
 
   Activity get activity => widget.activity;
 
@@ -69,14 +74,15 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
   ) async {
     if (activity.type != ActivityType.challenge) return;
 
-    final today = PaceDateUtils.toDateOnly(DateTime.now());
     final endDate = progress.profile.endDate;
-    final finishedByDate = !today.isBefore(endDate);
+    final finishedByDate = activity.isFinished();
     final finishedByProgress = progress.profile.completionRatePercent >= 100;
 
     if (!finishedByDate && !finishedByProgress) return;
 
-    final marker = '${activity.id}:${PaceDateUtils.toDateKey(endDate)}';
+    // Reaching 100% early gets its own marker, so the final summary still shows.
+    final marker = '${activity.id}:${PaceDateUtils.toDateKey(endDate)}'
+        '${finishedByDate ? '' : ':early'}';
     if (_summaryMarker == marker) return;
     _summaryMarker = marker;
 
@@ -241,6 +247,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       challengeXp: challengeXp,
       completionDateKeys: dateKeys,
     );
+    final today = ref.watch(todayProvider);
+    final finished = activity.isFinished(today);
+    final lastDay = finished ? activity.lastDay! : today;
+    final years = yearsWithData(dateKeys, today);
+    final year = _year ?? lastDay.year;
+
     final gmSettings = ref.watch(gamificationSettingsProvider);
     final eggHint = gmSettings.showEasterEggHints
         ? EliteChallengeEasterEggService.monthlyHint(
@@ -341,7 +353,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                     label: 'Rate',
                     value: dateKeys.isEmpty
                         ? '–'
-                        : '${(StreakCalculator.completionRate(dateKeys, activity.createdAt, DateTime.now()) * 100).toStringAsFixed(0)}%',
+                        : '${(StreakCalculator.completionRate(dateKeys, activity.createdAt, lastDay) * 100).toStringAsFixed(0)}%',
                     icon: '📈',
                     color: color,
                   ),
@@ -374,7 +386,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           ),
 
           // ── Photo check-in & montage preview card ───────────────────────
-          if (activity.requiresPhoto)
+          if (activity.requiresPhoto && !finished)
             _PhotoCheckIn(activity: activity),
 
           if (activity.requiresPhoto || photoCompletions > 0)
@@ -392,13 +404,23 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _SectionTitle('52-Week Overview'),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const _SectionTitle('52-Week Overview'),
+                      YearSwitcher(
+                        years: years,
+                        selected: year,
+                        onChanged: (y) => setState(() => _year = y),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   ContributionGrid(
                     dateKeys: dateKeys,
                     color: color,
-                    startDate: DateTime(DateTime.now().year, 1, 1),
-                    endDate: DateTime(DateTime.now().year, 12, 31),
+                    startDate: DateTime(year, 1, 1),
+                    endDate: DateTime(year, 12, 31),
                   ),
                 ],
               ),
@@ -432,12 +454,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
           SliverList(
             delegate: SliverChildBuilderDelegate(
               (context, index) {
-                // Current month first, then descend to January.
-                final now = DateTime.now();
-                final totalMonths = now.month;
-                if (index >= totalMonths) return null;
+                // Latest month first, then descend to January.
                 final monthDate =
-                    DateTime(now.year, now.month - index, 1);
+                    DateTime(year, _monthsShown(year, today) - index, 1);
 
                 return Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -461,7 +480,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                   ),
                 );
               },
-              childCount: 12,
+              childCount: _monthsShown(year, today),
             ),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
@@ -469,6 +488,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       ),
     );
   }
+
+  static int _monthsShown(int year, DateTime today) =>
+      year == today.year ? today.month : 12;
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
     final confirm = await showDialog<bool>(
@@ -1303,7 +1325,7 @@ class _MonthCalendar extends ConsumerWidget {
     final firstDay = DateTime.utc(month.year, month.month, 1);
     final daysInMonth = PaceDateUtils.daysInMonth(month);
     final startOffset = firstDay.weekday - 1; // Mon = 0
-    final today = PaceDateUtils.toDateOnly(DateTime.now());
+    final today = ref.watch(todayProvider);
 
     final completionsMap = ref.watch(completionMapProvider(activity.id));
 
@@ -1355,6 +1377,14 @@ class _MonthCalendar extends ConsumerWidget {
         return InkWell(
           onTap: () async {
             if (date.isAfter(today)) return; // Can't mark future
+            if (!activity.acceptsCheckInOn(key)) {
+              showAppSnackBar(context, 'This challenge has ended.');
+              return;
+            }
+            if (done && activity.isFinished(today)) {
+              showAppSnackBar(context, 'Finished challenges keep their check-ins.');
+              return;
+            }
 
             final notifier = ref.read(completionNotifierProvider.notifier);
 
@@ -1383,7 +1413,11 @@ class _MonthCalendar extends ConsumerWidget {
                   : null,
               image: hasPhoto
                   ? DecorationImage(
-                      image: FileImage(File(completion!.photoPath!)),
+                      image: photoImage(
+                        context,
+                        completion!.photoPath!,
+                        logicalSize: MediaQuery.sizeOf(context).width / 7,
+                      ),
                       fit: BoxFit.cover,
                     )
                   : null,

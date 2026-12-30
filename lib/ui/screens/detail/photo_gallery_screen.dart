@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +10,7 @@ import '../../../providers/activity_provider.dart';
 import '../../../providers/completion_provider.dart';
 import '../../../providers/ui_state_provider.dart';
 import '../../widgets/note_sheet.dart';
+import '../../widgets/photo_image.dart';
 
 class PhotoGalleryScreen extends ConsumerWidget {
   const PhotoGalleryScreen({super.key, required this.activityId});
@@ -126,7 +125,8 @@ class _PhotoEntryCardState extends ConsumerState<_PhotoEntryCard> {
       await ref
           .read(completionRepositoryProvider)
           .updatePhoto(widget.activityId, widget.completion.dateKey, newPath);
-      if (oldPath != null) {
+      // The new photo usually has the same name, and so replaced the old file.
+      if (oldPath != null && oldPath != newPath) {
         await PhotoService.instance.deleteImage(oldPath);
       }
     } finally {
@@ -168,8 +168,12 @@ class _PhotoEntryCardState extends ConsumerState<_PhotoEntryCard> {
                                 color: widget.accentColor),
                           ),
                         )
-                      : Image.file(
-                          File(c.photoPath!),
+                      : Image(
+                          image: photoImage(
+                            context,
+                            c.photoPath!,
+                            logicalSize: MediaQuery.sizeOf(context).width,
+                          ),
                           fit: BoxFit.cover,
                           width: double.infinity,
                         ),

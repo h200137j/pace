@@ -4,12 +4,15 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/utils/challenge_window.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../data/models/activity.dart';
 import '../../../providers/activity_provider.dart';
 import '../../../providers/completion_provider.dart';
 import '../../../providers/gamification_provider.dart';
+import '../../../providers/today_provider.dart';
 import '../../widgets/contribution_grid.dart';
+import '../../widgets/year_switcher.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Root screen
@@ -74,8 +77,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
           data: (activities) => TabBarView(
             controller: _tabCtrl,
             children: [
-              _WeekTab(activities: activities),
-              _MonthTab(activities: activities),
+              _WeekTab(activities: _activeWithin(activities, 7)),
+              _MonthTab(activities: _activeWithin(activities, 30)),
               _YearTab(activities: activities),
             ],
           ),
@@ -204,7 +207,7 @@ class _WeekTab extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 140),
       children: [
         // Enhancement 2 — Today's Progress card (first item)
-        _TodayCard(activities: activities),
+        _TodayCard(activities: _activeWithin(activities, 1)),
         const SizedBox(height: 16),
         _InsightCard(
           title: 'Weekly Completion Load',
@@ -597,6 +600,7 @@ class _YearTabState extends ConsumerState<_YearTab> {
   int _selectedIndex = 0;
   // Enhancement 5 — Photo vs All toggle
   bool _showPhotosOnly = false;
+  int? _year;
 
   @override
   Widget build(BuildContext context) {
@@ -619,8 +623,17 @@ class _YearTabState extends ConsumerState<_YearTab> {
             .toSet()
         : allCompletions.map((c) => c.dateKey).toSet();
 
+    final today = ref.watch(todayProvider);
+    final xpEvents = ref.watch(xpEventsProvider).valueOrNull ?? const [];
+    final years = yearsWithData([
+      for (final c in allCompletions) c.dateKey,
+      for (final e in xpEvents) PaceDateUtils.toDateKey(e.awardedAt),
+    ], today);
+    final year = _year ?? today.year;
+
     final monthlyRate = _buildMonthlyRateForSingleActivity(
       allCompletions.map((c) => c.dateKey).toSet(),
+      year,
     );
 
     return ListView(
@@ -645,6 +658,13 @@ class _YearTabState extends ConsumerState<_YearTab> {
           ),
         ),
         const SizedBox(height: 12),
+        Center(
+          child: YearSwitcher(
+            years: years,
+            selected: year,
+            onChanged: (y) => setState(() => _year = y),
+          ),
+        ),
         // Enhancement 5 — Photo toggle only shown when activity has photos
         if (allCompletions.any((c) => c.photoPath != null))
         Align(
@@ -673,20 +693,21 @@ class _YearTabState extends ConsumerState<_YearTab> {
           child: ContributionGrid(
             dateKeys: dateKeys,
             color: color,
-            startDate: DateTime(DateTime.now().year, 1, 1),
-            endDate: DateTime(DateTime.now().year, 12, 31),
+            startDate: DateTime(year, 1, 1),
+            endDate: DateTime(year, 12, 31),
           ),
         ),
         const SizedBox(height: 16),
         // Enhancement 4 — Monthly XP chart
-        _MonthlyXpChart(color: color),
+        _MonthlyXpChart(color: color, year: year),
         const SizedBox(height: 16),
         _InsightCard(
           title: 'Monthly Consistency',
-          subtitle: 'Completion percentage each month (this year)',
+          subtitle: 'Completion percentage each month ($year)',
           child: SizedBox(
             height: 220,
-            child: _MonthlyRateChart(rates: monthlyRate, color: color),
+            child: _MonthlyRateChart(
+                rates: monthlyRate, color: color, year: year),
           ),
         ),
       ],
@@ -699,8 +720,9 @@ class _YearTabState extends ConsumerState<_YearTab> {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _MonthlyXpChart extends ConsumerWidget {
-  const _MonthlyXpChart({required this.color});
+  const _MonthlyXpChart({required this.color, required this.year});
   final Color color;
+  final int year;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -708,10 +730,10 @@ class _MonthlyXpChart extends ConsumerWidget {
     final events = ref.watch(xpEventsProvider).valueOrNull ?? [];
     final now = DateTime.now();
 
-    // Group totalAwardedXp by month for the current year
+    // Group totalAwardedXp by month for the selected year
     final monthlyXp = List<int>.filled(12, 0);
     for (final e in events) {
-      if (e.awardedAt.year == now.year) {
+      if (e.awardedAt.year == year) {
         final monthIdx = e.awardedAt.month - 1;
         monthlyXp[monthIdx] += e.totalAwardedXp;
       }
@@ -721,7 +743,7 @@ class _MonthlyXpChart extends ConsumerWidget {
 
     return _InsightCard(
       title: 'Monthly XP Earned',
-      subtitle: 'XP awarded per month (this year)',
+      subtitle: 'XP awarded per month ($year)',
       child: SizedBox(
         height: 220,
         child: BarChart(
@@ -789,7 +811,7 @@ class _MonthlyXpChart extends ConsumerWidget {
               ),
             ),
             barGroups: List.generate(12, (i) {
-              final isFuture = i >= now.month;
+              final isFuture = year == now.year && i >= now.month;
               return BarChartGroupData(
                 x: i,
                 barRods: [
@@ -1334,10 +1356,15 @@ class _WeekdayRateChart extends StatelessWidget {
 }
 
 class _MonthlyRateChart extends StatelessWidget {
-  const _MonthlyRateChart({required this.rates, required this.color});
+  const _MonthlyRateChart({
+    required this.rates,
+    required this.color,
+    required this.year,
+  });
 
   final List<double> rates;
   final Color color;
+  final int year;
 
   @override
   Widget build(BuildContext context) {
@@ -1385,7 +1412,7 @@ class _MonthlyRateChart extends StatelessWidget {
               BarChartRodData(
                 toY: rates[i],
                 width: 16,
-                color: i < now.month ? color : color.withValues(alpha: 0.25),
+                color: year < now.year || i < now.month ? color : color.withValues(alpha: 0.25),
                 borderRadius: BorderRadius.circular(8),
               ),
             ],
@@ -1457,17 +1484,24 @@ List<double> _buildWeekdayRates(WidgetRef ref, List<Activity> activities, int da
   return List.generate(7, (i) => totals[i] == 0 ? 0.0 : done[i] / totals[i]);
 }
 
-List<double> _buildMonthlyRateForSingleActivity(Set<String> dateKeys) {
-  final now = DateTime.now();
-  return List.generate(12, (monthIdx) {
-    final month = monthIdx + 1;
-    final daysInMonth = PaceDateUtils.daysInMonth(DateTime(now.year, month, 1));
-    final count = dateKeys.where((k) {
-      final d = DateTime.parse(k);
-      return d.year == now.year && d.month == month;
-    }).length;
-    return count / daysInMonth;
-  });
+List<double> _buildMonthlyRateForSingleActivity(Set<String> dateKeys, int year) {
+  final counts = List.filled(12, 0);
+  for (final key in dateKeys) {
+    final date = DateTime.parse(key);
+    if (date.year == year) counts[date.month - 1]++;
+  }
+  return [
+    for (var i = 0; i < 12; i++)
+      counts[i] / PaceDateUtils.daysInMonth(DateTime(year, i + 1, 1)),
+  ];
+}
+
+/// Leaves out challenges that finished before the last [days] days, so they do
+/// not drag down current rates.
+List<Activity> _activeWithin(List<Activity> activities, int days) {
+  final start = PaceDateUtils.toDateOnly(DateTime.now())
+      .subtract(Duration(days: days - 1));
+  return activities.where((a) => !a.isFinishedBefore(start)).toList();
 }
 
 List<double> _movingAverage(List<double> values, int window) {

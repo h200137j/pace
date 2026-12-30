@@ -4,14 +4,20 @@ import 'package:intl/intl.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_icons.dart';
+import '../../../core/utils/challenge_window.dart';
 import '../../../core/utils/date_utils.dart';
 import '../../../data/models/activity.dart';
 import '../../../providers/activity_provider.dart';
 
 class CreateActivitySheet extends ConsumerStatefulWidget {
-  const CreateActivitySheet({super.key, this.existing});
+  const CreateActivitySheet({super.key, this.existing, this.template})
+      : assert(existing == null || template == null);
 
+  /// Activity to edit.
   final Activity? existing;
+
+  /// Finished challenge to copy settings from when creating a new one.
+  final Activity? template;
 
   @override
   ConsumerState<CreateActivitySheet> createState() =>
@@ -33,8 +39,11 @@ class _CreateActivitySheetState extends ConsumerState<CreateActivitySheet> {
   @override
   void initState() {
     super.initState();
-    final a = widget.existing;
-    _nameCtrl = TextEditingController(text: a?.name ?? '');
+    final template = widget.template;
+    final a = widget.existing ?? template;
+    _nameCtrl = TextEditingController(
+      text: template?.nameForYear(_defaultYearEnd().year) ?? a?.name ?? '',
+    );
     if (a != null) {
       _type = a.type;
       _difficulty = a.difficulty;
@@ -47,7 +56,12 @@ class _CreateActivitySheetState extends ConsumerState<CreateActivitySheet> {
       _endDateUserSelected = a.endDateUserSelected;
     }
 
-    if (a == null && _type == ActivityType.challenge) {
+    if (template != null) {
+      _challengeEndDate = null;
+      _endDateUserSelected = false;
+    }
+
+    if (widget.existing == null && _type == ActivityType.challenge) {
       _challengeEndDate = _defaultYearEnd();
     }
   }
@@ -60,10 +74,7 @@ class _CreateActivitySheetState extends ConsumerState<CreateActivitySheet> {
 
   bool get _isEditing => widget.existing != null;
 
-  DateTime _defaultYearEnd() {
-    final now = DateTime.now();
-    return PaceDateUtils.toDateOnly(DateTime.utc(now.year, 12, 31));
-  }
+  DateTime _defaultYearEnd() => defaultChallengeEnd(DateTime.now());
 
   DateTime _defaultChallengeStartDate() {
     final existing = widget.existing;
@@ -137,13 +148,12 @@ class _CreateActivitySheetState extends ConsumerState<CreateActivitySheet> {
     final theme = Theme.of(context);
     final viewInsets = MediaQuery.viewInsetsOf(context);
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      child: Material(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(28),
-      ),
-      child: SingleChildScrollView(
+        child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + viewInsets.bottom),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -226,7 +236,7 @@ class _CreateActivitySheetState extends ConsumerState<CreateActivitySheet> {
                   _canEditEndDate
                       ? (_endDateUserSelected
                           ? 'User selected'
-                          : 'Default: end of current year')
+                          : 'Default: end of year')
                       : 'Locked after set',
                 ),
                 trailing: _canEditEndDate
@@ -367,6 +377,7 @@ class _CreateActivitySheetState extends ConsumerState<CreateActivitySheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

@@ -6,8 +6,11 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../../core/utils/challenge_window.dart';
+import '../../../data/models/activity.dart';
 import '../../../providers/activity_provider.dart';
 import '../../../providers/gamification_provider.dart';
+import '../../../providers/today_provider.dart';
 import '../../../providers/ui_state_provider.dart';
 import '../../../core/services/update_service.dart';
 import '../../widgets/activity_card.dart';
@@ -150,39 +153,56 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     );
                   }
 
-                  return ListView.builder(
+                  final today = ref.watch(todayProvider);
+                  final active = <Activity>[];
+                  final finished = <Activity>[];
+                  for (final activity in activities) {
+                    (activity.isFinished(today) ? finished : active)
+                        .add(activity);
+                  }
+                  final activeNames = {for (final a in active) a.name};
+                  final profile = profileAsync.valueOrNull;
+
+                  return ListView(
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 140),
-                    itemCount: activities.length + 2,
-                    itemBuilder: (ctx, i) {
-                      if (i == 0) {
-                        final profile = profileAsync.valueOrNull;
-                        if (profile == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return Padding(
+                    children: [
+                      if (profile != null)
+                        Padding(
                           padding: const EdgeInsets.only(bottom: 14),
                           child: XpLevelCard(
                             profile: profile,
                             accentColor: _accentColor,
                           ),
-                        );
-                      }
-                      if (i == 1) {
-                        return _SectionHeader(
-                          label: "Today's Activities",
-                          count: activities.length,
-                          accentColor: _accentColor,
-                        );
-                      }
-                      final activity = activities[i - 2];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: ActivityCard(
-                          activity: activity,
-                          onTap: () => context.push('/activity/${activity.id}'),
                         ),
-                      );
-                    },
+                      _SectionHeader(
+                        label: "Today's Activities",
+                        count: active.length,
+                        accentColor: _accentColor,
+                      ),
+                      if (active.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 24),
+                          child: Text(
+                            'Nothing active. Tap + or start a finished '
+                            'challenge again.',
+                            style: TextStyle(color: Colors.white54),
+                          ),
+                        ),
+                      for (final activity in active) _card(activity),
+                      if (finished.isNotEmpty) ...[
+                        _SectionHeader(
+                          label: 'Finished',
+                          count: finished.length,
+                          accentColor: _accentColor,
+                        ),
+                        for (final activity in finished) ...[
+                          _card(activity),
+                          if (!activeNames
+                              .contains(activity.nameForYear(today.year)))
+                            _restartButton(activity, today),
+                        ],
+                      ],
+                    ],
                   );
                 },
               ),
@@ -228,14 +248,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return 'Good evening 🌙';
   }
 
-  void _openCreate(BuildContext context) {
+  Widget _card(Activity activity) => Padding(
+        key: ValueKey(activity.id),
+        padding: const EdgeInsets.only(bottom: 16),
+        child: ActivityCard(
+          activity: activity,
+          onTap: () => context.push('/activity/${activity.id}'),
+        ),
+      );
+
+  Widget _restartButton(Activity activity, DateTime today) => Padding(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: OutlinedButton.icon(
+          onPressed: () => _openCreate(context, template: activity),
+          icon: const Icon(Icons.replay_rounded),
+          label: Text(
+            today.year > activity.lastDay!.year
+                ? 'Start ${today.year} version'
+                : 'Start again',
+          ),
+        ),
+      );
+
+  void _openCreate(BuildContext context, {Activity? template}) {
     ref.read(createSheetOpenProvider.notifier).state = true;
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const CreateActivitySheet(),
+      builder: (_) => CreateActivitySheet(template: template),
     ).whenComplete(() {
       ref.read(createSheetOpenProvider.notifier).state = false;
     });

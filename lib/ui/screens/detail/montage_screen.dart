@@ -1,10 +1,16 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../providers/activity_provider.dart';
 import '../../../providers/completion_provider.dart';
 import '../../../providers/ui_state_provider.dart';
+import '../../widgets/photo_image.dart';
+
+ImageProvider _montagePhoto(BuildContext context, String path) => photoImage(
+      context,
+      path,
+      logicalSize: MediaQuery.sizeOf(context).longestSide,
+    );
 
 class MontageScreen extends ConsumerStatefulWidget {
   const MontageScreen({super.key, required this.activityId});
@@ -119,6 +125,14 @@ class _MontageScreenState extends ConsumerState<MontageScreen> {
           final total = photos.length;
           final current = photos[_currentIndex];
           final date = DateTime.parse(current.dateKey);
+          if (_currentIndex + 1 < total) {
+            // Have the next photo ready before the slideshow reaches it.
+            precacheImage(
+              _montagePhoto(context, photos[_currentIndex + 1].photoPath!),
+              context,
+              onError: (_, __) {},
+            );
+          }
 
           return Stack(
             children: [
@@ -349,8 +363,8 @@ class _KenBurnsPhotoState extends State<_KenBurnsPhoto>
       animation: _ctrl,
       builder: (_, __) => Transform.scale(
         scale: _scale.value,
-        child: Image.file(
-          File(widget.path),
+        child: Image(
+          image: _montagePhoto(context, widget.path),
           fit: BoxFit.cover,
           alignment: _align.value,
         ),

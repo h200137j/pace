@@ -5,8 +5,10 @@ import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../data/models/activity.dart';
+import '../../data/repositories/activity_repository.dart';
 import '../../data/repositories/completion_repository.dart';
 import '../../data/services/isar_service.dart';
+import '../utils/challenge_window.dart';
 import '../utils/date_utils.dart';
 import 'activity_notification_store.dart';
 
@@ -18,8 +20,11 @@ void notificationTapBackground(NotificationResponse notificationResponse) async 
       final activityId = int.tryParse(payload);
       if (activityId != null) {
         await IsarService.instance.init();
-        final repo = CompletionRepository();
-        await repo.checkIn(activityId, PaceDateUtils.todayKey(), 1);
+        final todayKey = PaceDateUtils.todayKey();
+        final activity = await ActivityRepository().findById(activityId);
+        if (activity == null || activity.acceptsCheckInOn(todayKey)) {
+          await CompletionRepository().checkIn(activityId, todayKey, 1);
+        }
         final plugin = FlutterLocalNotificationsPlugin();
         for (int i = 0; i < NotificationService._maxSlots; i++) {
           await plugin.cancel(NotificationService.slotId(activityId, i));

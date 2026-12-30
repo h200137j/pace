@@ -1,12 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/services/gamification_service.dart';
+import '../core/utils/challenge_window.dart';
 import '../core/utils/date_utils.dart';
 import '../data/models/completion.dart';
+import '../data/repositories/activity_repository.dart';
 import '../data/repositories/completion_repository.dart';
 import '../core/services/photo_service.dart';
 import 'activity_provider.dart';
 import 'gamification_provider.dart';
+import 'today_provider.dart';
 
 // ── Repository Provider ────────────────────────────────────────────────────
 
@@ -26,7 +29,7 @@ final completionsForActivityProvider =
 final todayCheckInCountProvider = Provider.family<int, int>((ref, activityId) {
   final completions =
       ref.watch(completionsForActivityProvider(activityId)).valueOrNull ?? [];
-  final today = PaceDateUtils.todayKey();
+  final today = PaceDateUtils.toDateKey(ref.watch(todayProvider));
   final matches = completions.where((c) => c.dateKey == today);
   return matches.isEmpty ? 0 : matches.first.checkInCount;
 });
@@ -66,11 +69,23 @@ final doneCompletionKeysProvider = Provider.family<Set<String>, int>((ref, activ
 // ── Notifier ───────────────────────────────────────────────────────────────
 
 class CompletionNotifier extends StateNotifier<AsyncValue<void>> {
-  CompletionNotifier(this._repo, this._gamificationService)
+  CompletionNotifier(
+      this._repo, this._activityRepo, this._gamificationService)
       : super(const AsyncValue.data(null));
 
   final CompletionRepository _repo;
+  final ActivityRepository _activityRepo;
   final GamificationService _gamificationService;
+
+  /// A challenge takes no check-ins after its last day. Once it is finished,
+  /// missed days can be filled in but completed days can no longer be undone.
+  Future<bool> _canLog(int activityId, String dateKey, int target) async {
+    final activity = await _activityRepo.findById(activityId);
+    if (activity == null) return true;
+    if (!activity.acceptsCheckInOn(dateKey)) return false;
+    return !activity.isFinished() ||
+        !await _repo.isCompleted(activityId, dateKey, target: target);
+  }
 
   Future<XpAwardOutcome?> checkIn(
     int activityId,
@@ -79,6 +94,7 @@ class CompletionNotifier extends StateNotifier<AsyncValue<void>> {
     String? photoPath,
   }) async {
     try {
+      if (!await _canLog(activityId, dateKey, target)) return null;
       final result = await _repo.checkIn(activityId, dateKey, target, photoPath: photoPath);
       if (result.removedPhotoPath != null) {
         await PhotoService.instance.deleteImage(result.removedPhotoPath!);
@@ -106,6 +122,7 @@ class CompletionNotifier extends StateNotifier<AsyncValue<void>> {
     String? photoPath,
   }) async {
     try {
+      if (!await _canLog(activityId, dateKey, target)) return null;
       final result = await _repo.toggleFull(activityId, dateKey, target, photoPath: photoPath);
       if (result.removedPhotoPath != null) {
         await PhotoService.instance.deleteImage(result.removedPhotoPath!);
@@ -129,6 +146,7 @@ class CompletionNotifier extends StateNotifier<AsyncValue<void>> {
   Future<XpAwardOutcome?> markToday(int activityId, {String? photoPath, int target = 1}) async {
     try {
       final key = PaceDateUtils.todayKey();
+      if (!await _canLog(activityId, key, target)) return null;
       final wasCompleted = await _repo.isCompleted(activityId, key, target: target);
       await _repo.markToday(activityId, photoPath: photoPath, target: target);
       if (!wasCompleted) {
@@ -150,6 +168,7 @@ final completionNotifierProvider =
     StateNotifierProvider<CompletionNotifier, AsyncValue<void>>(
   (ref) => CompletionNotifier(
     ref.watch(completionRepositoryProvider),
+    ref.watch(activityRepositoryProvider),
     ref.watch(gamificationServiceProvider),
   ),
 );

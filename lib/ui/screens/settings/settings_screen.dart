@@ -168,6 +168,10 @@ class SettingsScreen extends ConsumerWidget {
                   try {
                     final imported = await export.importBackup();
                     if (imported && context.mounted) {
+                      // Reload screens that were open before the import.
+                      ref.invalidate(activitiesProvider);
+                      ref.invalidate(completionsForActivityProvider);
+                      ref.invalidate(dateKeysProvider);
                       showAppSnackBar(context, 'Data imported successfully ✓');
                     }
                   } catch (e) {

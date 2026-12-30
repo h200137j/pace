@@ -14,7 +14,6 @@ class CompletionRepository {
   /// Live stream of all completions for [activityId].
   Stream<List<Completion>> watchForActivity(int activityId) => _col
       .where()
-      .filter()
       .activityIdEqualTo(activityId)
       .watch(fireImmediately: true);
 
@@ -22,7 +21,6 @@ class CompletionRepository {
   Future<Set<String>> getDateKeysForActivity(int activityId) async {
     final completions = await _col
         .where()
-        .filter()
         .activityIdEqualTo(activityId)
         .findAll();
     return {for (final c in completions) c.dateKey};
@@ -32,9 +30,7 @@ class CompletionRepository {
   Future<bool> isCompleted(int activityId, String dateKey, {int target = 1}) async {
     final c = await _col
         .where()
-        .filter()
-        .activityIdEqualTo(activityId)
-        .dateKeyEqualTo(dateKey)
+        .dateKeyActivityIdEqualTo(dateKey, activityId)
         .findFirst();
     return c != null && c.checkInCount >= target;
   }
@@ -43,16 +39,14 @@ class CompletionRepository {
   Future<int> getCheckInCount(int activityId, String dateKey) async {
     final c = await _col
         .where()
-        .filter()
-        .activityIdEqualTo(activityId)
-        .dateKeyEqualTo(dateKey)
+        .dateKeyActivityIdEqualTo(dateKey, activityId)
         .findFirst();
     return c?.checkInCount ?? 0;
   }
 
   /// All completions for any activity on [dateKey].
   Future<List<Completion>> getForDate(String dateKey) =>
-      _col.where().filter().dateKeyEqualTo(dateKey).findAll();
+      _col.where().dateKeyEqualToAnyActivityId(dateKey).findAll();
 
   /// All completions across all activities (for analytics / export).
   Future<List<Completion>> getAll() => _col.where().findAll();
@@ -70,9 +64,7 @@ class CompletionRepository {
   }) async {
     final existing = await _col
         .where()
-        .filter()
-        .activityIdEqualTo(activityId)
-        .dateKeyEqualTo(dateKey)
+        .dateKeyActivityIdEqualTo(dateKey, activityId)
         .findFirst();
 
     if (existing == null) {
@@ -113,9 +105,7 @@ class CompletionRepository {
   }) async {
     final existing = await _col
         .where()
-        .filter()
-        .activityIdEqualTo(activityId)
-        .dateKeyEqualTo(dateKey)
+        .dateKeyActivityIdEqualTo(dateKey, activityId)
         .findFirst();
     if (existing != null) {
       final oldPath = existing.photoPath;
@@ -150,9 +140,7 @@ class CompletionRepository {
       int activityId, String dateKey, String? newPhotoPath) async {
     final existing = await _col
         .where()
-        .filter()
-        .activityIdEqualTo(activityId)
-        .dateKeyEqualTo(dateKey)
+        .dateKeyActivityIdEqualTo(dateKey, activityId)
         .findFirst();
     if (existing == null) return;
     existing.photoPath = newPhotoPath;
@@ -162,9 +150,7 @@ class CompletionRepository {
   Future<void> updateNote(int activityId, String dateKey, String? note) async {
     final existing = await _col
         .where()
-        .filter()
-        .activityIdEqualTo(activityId)
-        .dateKeyEqualTo(dateKey)
+        .dateKeyActivityIdEqualTo(dateKey, activityId)
         .findFirst();
     if (existing == null) return;
     existing.note = (note == null || note.trim().isEmpty) ? null : note.trim();
@@ -174,7 +160,6 @@ class CompletionRepository {
   Future<void> deleteAllForActivity(int activityId) async {
     final ids = await _col
         .where()
-        .filter()
         .activityIdEqualTo(activityId)
         .idProperty()
         .findAll();

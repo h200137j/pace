@@ -18,12 +18,12 @@ class StreakCalculator {
 
   /// Given a set of completed dateKeys, calculates current and longest streaks.
   /// A streak counts consecutive calendar days ending at today.
-  static StreakResult calculate(Set<String> completedKeys) {
+  /// [today] defaults to the current date.
+  static StreakResult calculate(Set<String> completedKeys, {DateTime? today}) {
     if (completedKeys.isEmpty) {
       return const StreakResult(current: 0, longest: 0, totalCompletions: 0);
     }
 
-    final today = PaceDateUtils.toDateOnly(DateTime.now());
 
     // Sort dates ascending
     final sorted = completedKeys.toList()..sort();
@@ -44,7 +44,7 @@ class StreakCalculator {
 
     // Current streak: count backwards from today
     int current = 0;
-    var cursor = today;
+    var cursor = PaceDateUtils.toDateOnly(today ?? DateTime.now());
     while (true) {
       final key = PaceDateUtils.toDateKey(cursor);
       if (completedKeys.contains(key)) {

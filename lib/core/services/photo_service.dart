@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/painting.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
@@ -35,6 +36,11 @@ class PhotoService {
     final extension = path.extension(file.path);
     final fileName = '${activityId}_$dateKey$extension';
     final savedFile = await file.copy(path.join(photosDir.path, fileName));
+
+    // A retaken photo reuses the file name, so drop the cached old picture.
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
 
     return savedFile.path;
   }

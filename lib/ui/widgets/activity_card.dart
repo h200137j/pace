@@ -4,10 +4,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/services/notification_service.dart';
+import '../../core/utils/challenge_window.dart';
 import '../../core/utils/date_utils.dart';
 import '../../data/models/activity.dart';
 import '../../providers/analytics_provider.dart';
 import '../../providers/completion_provider.dart';
+import '../../providers/today_provider.dart';
 import '../../providers/ui_state_provider.dart';
 import 'progress_ring.dart';
 import 'streak_badge.dart';
@@ -56,7 +58,7 @@ class ActivityCard extends ConsumerWidget {
 
     // Challenge time progress
     final isChallenge = activity.type == ActivityType.challenge;
-    final today = PaceDateUtils.toDateOnly(DateTime.now());
+    final today = ref.watch(todayProvider);
     final challengeEnd = activity.endDate != null
         ? PaceDateUtils.toDateOnly(activity.endDate!)
         : null;
@@ -74,7 +76,11 @@ class ActivityCard extends ConsumerWidget {
     String? contextStat;
     if (isChallenge && challengeEnd != null) {
       final daysLeft = challengeEnd.difference(today).inDays;
-      contextStat = daysLeft > 0 ? '${daysLeft}d left' : 'Complete';
+      contextStat = switch (daysLeft) {
+        > 0 => '${daysLeft}d left',
+        0 => 'Last day',
+        _ => 'Finished',
+      };
     } else {
       if (streak.longest > 0) contextStat = 'best ${streak.longest}';
     }
@@ -196,7 +202,7 @@ class ActivityCard extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          if (showCheckIn) ...[
+                          if (showCheckIn && !activity.isFinished(today)) ...[
                             const SizedBox(width: 8),
                             _CheckInButton(
                               activity: activity,

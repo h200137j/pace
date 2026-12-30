@@ -3,12 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/utils/date_utils.dart';
 import '../core/utils/streak_calculator.dart';
 import 'completion_provider.dart';
+import 'today_provider.dart';
 
 // ── Streak Provider ────────────────────────────────────────────────────────
 
 final streakProvider = Provider.family<StreakResult, int>((ref, activityId) {
   final keys = ref.watch(doneCompletionKeysProvider(activityId));
-  return StreakCalculator.calculate(keys);
+  return StreakCalculator.calculate(keys, today: ref.watch(todayProvider));
 });
 
 // ── Analytics Providers ────────────────────────────────────────────────────
@@ -19,7 +20,7 @@ final recentDailyProvider =
   (ref, args) {
     final keys = ref.watch(doneCompletionKeysProvider(args.activityId));
 
-    final end = PaceDateUtils.toDateOnly(DateTime.now());
+    final end = ref.watch(todayProvider);
     final start = end.subtract(Duration(days: args.days - 1));
     final range = PaceDateUtils.dateRange(start, end);
 
@@ -34,7 +35,7 @@ final recentDailyProvider =
 final weeklyRatesProvider = Provider.family<List<double>, int>((ref, activityId) {
   final keys = ref.watch(doneCompletionKeysProvider(activityId));
 
-  final today = PaceDateUtils.toDateOnly(DateTime.now());
+  final today = ref.watch(todayProvider);
   final weekStart = PaceDateUtils.weekStart(today);
 
   return List.generate(7, (i) {
@@ -47,7 +48,7 @@ final weeklyRatesProvider = Provider.family<List<double>, int>((ref, activityId)
 final yearHeatmapProvider = Provider.family<List<double>, int>((ref, activityId) {
   final keys = ref.watch(doneCompletionKeysProvider(activityId));
 
-  final today = PaceDateUtils.toDateOnly(DateTime.now());
+  final today = ref.watch(todayProvider);
   final end = today;
   final start = end.subtract(const Duration(days: 363));
   final range = PaceDateUtils.dateRange(start, end);

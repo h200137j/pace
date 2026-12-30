@@ -30,6 +30,8 @@ void callbackDispatcher() {
 
         if (today.isAfter(endDate)) {
           await NotificationService.instance.cancelNotification(challenge.id);
+          // Reminder slots repeat daily until cancelled.
+          await NotificationService.instance.cancelActivitySlots(challenge.id);
           continue;
         }
 

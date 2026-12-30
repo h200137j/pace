@@ -117,8 +117,7 @@ class ContributionGrid extends StatelessWidget {
                               : done
                                   ? '✓ $key'
                                   : key,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
+                          child: Container(
                             width: 12,
                             height: 12,
                             margin: const EdgeInsets.all(1),
