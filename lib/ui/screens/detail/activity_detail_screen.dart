@@ -92,7 +92,14 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
     await prefs.setBool(prefKey, true);
 
     if (!context.mounted) return;
-    await showDialog<void>(
+    await _showChallengeSummary(context, progress);
+  }
+
+  Future<void> _showChallengeSummary(
+    BuildContext context,
+    ChallengeRewardProgress progress,
+  ) {
+    return showDialog<void>(
       context: context,
       builder: (dialogContext) {
         final theme = Theme.of(dialogContext);
@@ -235,6 +242,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
         ?.map((c) => c.dateKey)
         .toSet() ??
       {};
+    final doneKeys = ref.watch(doneCompletionKeysProvider(activity.id));
     final photoCompletions =
       completions.where((completion) => completion.photoPath != null).length;
 
@@ -245,7 +253,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
       currentStreak: streak.current,
       longestStreak: streak.longest,
       challengeXp: challengeXp,
-      completionDateKeys: dateKeys,
+      completionDateKeys: doneKeys,
     );
     final today = ref.watch(todayProvider);
     final finished = activity.isFinished(today);
@@ -255,9 +263,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
 
     final gmSettings = ref.watch(gamificationSettingsProvider);
     final eggHint = gmSettings.showEasterEggHints
-        ? EliteChallengeEasterEggService.monthlyHint(
+        ? ChallengeEasterEggService.monthlyHint(
             activity: activity,
-            completionDateKeys: dateKeys,
+            completionDateKeys: doneKeys,
           )
         : null;
 
@@ -374,6 +382,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody> {
                     : null,
                 onViewMontage: (activity.requiresPhoto || photoCompletions > 0)
                     ? () => context.push('/activity/${activity.id}/montage')
+                    : null,
+                onViewSummary: activity.type == ActivityType.challenge &&
+                        (finished ||
+                            challengeProgress.profile.completionRatePercent >=
+                                100)
+                    ? () => _showChallengeSummary(context, challengeProgress)
                     : null,
                 onViewAchievements: activity.type == ActivityType.challenge
                     ? () => context.push('/activity/${activity.id}/achievements')
@@ -728,6 +742,7 @@ class _ChallengeProgressCard extends StatelessWidget {
     required this.color,
     required this.progress,
     this.radarHint,
+    this.onViewSummary,
     this.onViewAchievements,
     this.onViewEasterEggs,
     this.onViewMontage,
@@ -737,6 +752,7 @@ class _ChallengeProgressCard extends StatelessWidget {
   final Color color;
   final ChallengeRewardProgress progress;
   final String? radarHint;
+  final VoidCallback? onViewSummary;
   final VoidCallback? onViewAchievements;
   final VoidCallback? onViewEasterEggs;
   final VoidCallback? onViewMontage;
@@ -864,6 +880,17 @@ class _ChallengeProgressCard extends StatelessWidget {
                     ),
                   ),
               ],
+            ),
+          ],
+          if (onViewSummary != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: onViewSummary,
+                icon: const Icon(Icons.emoji_events_rounded),
+                label: const Text('View Challenge Summary'),
+              ),
             ),
           ],
           if (onViewAchievements != null) ...[

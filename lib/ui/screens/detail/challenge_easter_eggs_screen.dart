@@ -37,7 +37,7 @@ class _ChallengeEasterEggsScreenState
           return const Scaffold(body: Center(child: Text('Challenge not found')));
         }
 
-        if (!EliteChallengeEasterEggService.isEligible(activity)) {
+        if (!ChallengeEasterEggService.isEligible(activity)) {
           return Scaffold(
             appBar: AppBar(
               leading: IconButton(
@@ -50,7 +50,7 @@ class _ChallengeEasterEggsScreenState
               child: Padding(
                 padding: EdgeInsets.all(20),
                 child: Text(
-                  'Easter eggs are available for elite year-long challenges only.',
+                  'Easter eggs hide in challenges that last 30 days or more.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -58,11 +58,8 @@ class _ChallengeEasterEggsScreenState
           );
         }
 
-        final completions =
-            ref.watch(completionsForActivityProvider(activity.id)).valueOrNull ??
-                const [];
-        final dateKeys = completions.map((c) => c.dateKey).toSet();
-        final progress = EliteChallengeEasterEggService.evaluate(
+        final dateKeys = ref.watch(doneCompletionKeysProvider(activity.id));
+        final progress = ChallengeEasterEggService.evaluate(
           activity: activity,
           completionDateKeys: dateKeys,
         );
@@ -105,7 +102,7 @@ class _ChallengeEasterEggsScreenState
 
         final hintEnabled = ref.watch(gamificationSettingsProvider).showEasterEggHints;
         final currentHint = hintEnabled
-            ? EliteChallengeEasterEggService.monthlyHint(
+            ? ChallengeEasterEggService.monthlyHint(
                 activity: activity,
                 completionDateKeys: dateKeys,
               )
@@ -186,7 +183,7 @@ class _EggOverviewCard extends StatelessWidget {
           Text(
             metaUnlocked
                 ? 'Meta Trophy Unlocked: Celestial Vault'
-                : 'Find all 12 monthly eggs to unlock Celestial Vault.',
+                : 'Find all $target monthly eggs to unlock Celestial Vault.',
             style: theme.textTheme.bodySmall,
           ),
         ],
@@ -247,7 +244,7 @@ class _MonthEggCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final unlocked = month.unlocked;
-    final artwork = _eggArtworkByMonth[month.monthIndex % _eggArtworkByMonth.length];
+    final artwork = _eggArtworkByMonth[month.monthStart.month - 1];
 
     return Card(
       margin: const EdgeInsets.only(bottom: 10),

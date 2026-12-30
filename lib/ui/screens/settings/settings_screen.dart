@@ -214,7 +214,7 @@ class SettingsScreen extends ConsumerWidget {
                 onChanged: gmSettingsNotifier.setShowEasterEggHints,
                 title: const Text('Show Easter Egg Radar Hints'),
                 subtitle:
-                    const Text('Reveal subtle monthly clues after day 20 for elite challenges'),
+                    const Text('Reveal subtle monthly clues after day 20'),
               ),
 
               const Divider(height: 32),

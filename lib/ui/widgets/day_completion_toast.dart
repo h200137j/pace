@@ -22,7 +22,7 @@ Future<void> showDayCompletionToast(
 
   // Detect egg regardless of toast setting — celebrations always show.
   final eggTitle = activity != null && dateKey != null
-      ? EliteChallengeEasterEggService.unlockedEggTitleForDate(
+      ? ChallengeEasterEggService.unlockedEggTitleForDate(
           activity: activity,
           dateKey: dateKey,
         )
@@ -61,15 +61,24 @@ Future<void> showDayCompletionToast(
   // ── Egg celebration dialogs (always, even if toasts disabled) ──────────
   if (eggTitle == null || !context.mounted) return;
 
+  // The egg opens once the day is fully done, not on every check-in.
+  final dayDone = await ref.read(completionRepositoryProvider).isCompleted(
+      activity!.id, dateKey!, target: activity.dailyCheckInTarget);
+  if (!dayDone || !context.mounted) return;
+
   await showEggFoundDialog(context, eggTitle);
   if (!context.mounted) return;
 
-  final allDateKeys = await ref
+  final completions = await ref
       .read(completionRepositoryProvider)
-      .getDateKeysForActivity(activity!.id);
-  final eggProgress = EliteChallengeEasterEggService.evaluate(
+      .watchForActivity(activity.id)
+      .first;
+  final eggProgress = ChallengeEasterEggService.evaluate(
     activity: activity,
-    completionDateKeys: allDateKeys,
+    completionDateKeys: {
+      for (final c in completions)
+        if (c.checkInCount >= activity.dailyCheckInTarget) c.dateKey,
+    },
   );
 
   if (eggProgress.metaTrophyUnlocked && context.mounted) {

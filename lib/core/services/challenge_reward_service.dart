@@ -192,7 +192,7 @@ class ChallengeRewardService {
       }
     }
 
-    final easterEggProgress = EliteChallengeEasterEggService.evaluate(
+    final easterEggProgress = ChallengeEasterEggService.evaluate(
       activity: activity,
       completionDateKeys: completionDateKeys,
     );
@@ -202,7 +202,7 @@ class ChallengeRewardService {
     final trophiesUnlocked = unlockedTrophyTitles.length;
 
     if (easterEggProgress.metaTrophyUnlocked) {
-      unlockedTrophyTitles.add(EliteChallengeEasterEggService.metaTrophyTitle);
+      unlockedTrophyTitles.add(ChallengeEasterEggService.metaTrophyTitle);
     }
 
     return ChallengeRewardProgress(

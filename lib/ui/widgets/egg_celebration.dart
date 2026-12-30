@@ -96,13 +96,13 @@ Future<void> showMetaTrophyDialog(BuildContext context, Activity activity) async
             ),
             const SizedBox(height: 10),
             Text(
-              EliteChallengeEasterEggService.metaTrophyTitle,
+              ChallengeEasterEggService.metaTrophyTitle,
               style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
             Text(
-              'All 12 monthly easter eggs discovered.',
+              'Every monthly easter egg discovered.',
               style: theme.textTheme.bodySmall,
               textAlign: TextAlign.center,
             ),

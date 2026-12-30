@@ -17,8 +17,8 @@ class EasterEggMonthUnlock {
   final bool unlocked;
 }
 
-class EliteEasterEggProgress {
-  const EliteEasterEggProgress({
+class EasterEggProgress {
+  const EasterEggProgress({
     required this.eligible,
     required this.targetCount,
     required this.unlockedCount,
@@ -47,12 +47,14 @@ class EasterEggHint {
   final bool eggAlreadyFound;
 }
 
-class EliteChallengeEasterEggService {
-  const EliteChallengeEasterEggService._();
+class ChallengeEasterEggService {
+  const ChallengeEasterEggService._();
 
-  static const int targetEggCount = 12;
+  /// Shortest challenge that hides eggs, in days.
+  static const int minDurationDays = 30;
   static const String metaTrophyTitle = 'Celestial Vault';
 
+  /// Egg names by calendar month, January first.
   static const List<String> _monthEggNames = [
     'Frost Sigil',
     'Dawn Ember',
@@ -70,22 +72,18 @@ class EliteChallengeEasterEggService {
 
   static bool isEligible(Activity activity) {
     if (activity.type != ActivityType.challenge) return false;
-    if (activity.difficulty != ActivityDifficulty.elite) return false;
-
-    final start = PaceDateUtils.toDateOnly(activity.startDate ?? activity.createdAt);
-    final end = PaceDateUtils.toDateOnly(
-      activity.endDate ?? DateTime.utc(start.year + 1, start.month, start.day),
-    );
-
-    return end.difference(start).inDays + 1 >= 365;
+    final (start, end) = _window(activity);
+    return end.difference(start).inDays + 1 >= minDurationDays;
   }
 
-  static EliteEasterEggProgress evaluate({
+  /// Hides one egg in every calendar month the challenge touches, on one of
+  /// its target days. [completionDateKeys] are the fully completed days.
+  static EasterEggProgress evaluate({
     required Activity activity,
     required Set<String> completionDateKeys,
   }) {
     if (!isEligible(activity)) {
-      return const EliteEasterEggProgress(
+      return const EasterEggProgress(
         eligible: false,
         targetCount: 0,
         unlockedCount: 0,
@@ -95,40 +93,32 @@ class EliteChallengeEasterEggService {
       );
     }
 
-    final start = PaceDateUtils.toDateOnly(activity.startDate ?? activity.createdAt);
-    final end = PaceDateUtils.toDateOnly(
-      activity.endDate ?? DateTime.utc(start.year + 1, start.month, start.day),
-    );
+    final (start, end) = _window(activity);
+    final monthCount =
+        (end.year - start.year) * 12 + end.month - start.month + 1;
 
     final months = <EasterEggMonthUnlock>[];
-    for (var i = 0; i < targetEggCount; i++) {
+    for (var i = 0; i < monthCount; i++) {
       final monthStart = DateTime.utc(start.year, start.month + i, 1);
       final monthEnd = DateTime.utc(monthStart.year, monthStart.month + 1, 0);
 
-      final activeStart = _maxDate(monthStart, start);
-      final activeEnd = _minDate(monthEnd, end);
-      if (activeStart.isAfter(activeEnd)) {
-        continue;
-      }
-
-      final day = _randomDayWithinActiveWindow(
+      final eggDate = _eggDate(
         activity: activity,
         monthStart: monthStart,
-        minDay: activeStart.day,
-        maxDay: activeEnd.day,
+        from: _maxDate(monthStart, start),
+        to: _minDate(monthEnd, end),
       );
-
-      final eggDate = DateTime.utc(monthStart.year, monthStart.month, day);
-      final unlocked = completionDateKeys.contains(PaceDateUtils.toDateKey(eggDate));
-      final title = '${PaceDateUtils.shortMonth(monthStart.month)} ${_monthEggNames[i]}';
+      if (eggDate == null) continue;
 
       months.add(
         EasterEggMonthUnlock(
           monthIndex: i,
           monthStart: monthStart,
           eggDate: eggDate,
-          title: title,
-          unlocked: unlocked,
+          title: '${PaceDateUtils.shortMonth(monthStart.month)} '
+              '${_monthEggNames[monthStart.month - 1]}',
+          unlocked:
+              completionDateKeys.contains(PaceDateUtils.toDateKey(eggDate)),
         ),
       );
     }
@@ -138,48 +128,27 @@ class EliteChallengeEasterEggService {
         .map((m) => m.title)
         .toList(growable: false);
 
-    return EliteEasterEggProgress(
+    return EasterEggProgress(
       eligible: true,
-      targetCount: targetEggCount,
+      targetCount: months.length,
       unlockedCount: unlockedTitles.length,
       unlockedTitles: unlockedTitles,
-      metaTrophyUnlocked: unlockedTitles.length >= targetEggCount,
+      metaTrophyUnlocked:
+          months.isNotEmpty && unlockedTitles.length == months.length,
       months: months,
     );
   }
 
+  /// Title of the egg hidden on [dateKey], or null if there is none.
   static String? unlockedEggTitleForDate({
     required Activity activity,
     required String dateKey,
   }) {
-    if (!isEligible(activity)) return null;
-
-    final date = PaceDateUtils.toDateOnly(PaceDateUtils.fromDateKey(dateKey));
-    final start = PaceDateUtils.toDateOnly(activity.startDate ?? activity.createdAt);
-    final end = PaceDateUtils.toDateOnly(
-      activity.endDate ?? DateTime.utc(start.year + 1, start.month, start.day),
-    );
-
-    if (date.isBefore(start) || date.isAfter(end)) return null;
-
-    final monthDelta = (date.year - start.year) * 12 + (date.month - start.month);
-    if (monthDelta < 0 || monthDelta >= targetEggCount) return null;
-
-    final monthStart = DateTime.utc(date.year, date.month, 1);
-    final monthEnd = DateTime.utc(date.year, date.month + 1, 0);
-    final activeStart = _maxDate(monthStart, start);
-    final activeEnd = _minDate(monthEnd, end);
-    if (activeStart.isAfter(activeEnd)) return null;
-
-    final day = _randomDayWithinActiveWindow(
-      activity: activity,
-      monthStart: monthStart,
-      minDay: activeStart.day,
-      maxDay: activeEnd.day,
-    );
-
-    if (date.day != day) return null;
-    return '${PaceDateUtils.shortMonth(monthStart.month)} ${_monthEggNames[monthDelta]}';
+    final progress =
+        evaluate(activity: activity, completionDateKeys: {dateKey});
+    return progress.unlockedTitles.isEmpty
+        ? null
+        : progress.unlockedTitles.first;
   }
 
   static EasterEggHint? monthlyHint({
@@ -197,7 +166,6 @@ class EliteChallengeEasterEggService {
     final today = PaceDateUtils.toDateOnly(now ?? DateTime.now());
     final start = PaceDateUtils.toDateOnly(activity.startDate ?? activity.createdAt);
     final monthDelta = (today.year - start.year) * 12 + (today.month - start.month);
-    if (monthDelta < 0 || monthDelta >= targetEggCount) return null;
 
     final activeMonth = progress.months.where((m) => m.monthIndex == monthDelta);
     if (activeMonth.isEmpty) return null;
@@ -227,17 +195,31 @@ class EliteChallengeEasterEggService {
     return 'late days';
   }
 
-  static int _randomDayWithinActiveWindow({
+  static (DateTime, DateTime) _window(Activity activity) {
+    final start =
+        PaceDateUtils.toDateOnly(activity.startDate ?? activity.createdAt);
+    final end = PaceDateUtils.toDateOnly(
+      activity.endDate ?? DateTime.utc(start.year, 12, 31),
+    );
+    return (start, end);
+  }
+
+  /// Picks a target day between [from] and [to], always the same one for a
+  /// given activity, month and range. Null when the range has no target day.
+  static DateTime? _eggDate({
     required Activity activity,
     required DateTime monthStart,
-    required int minDay,
-    required int maxDay,
+    required DateTime from,
+    required DateTime to,
   }) {
-    final range = maxDay - minDay + 1;
+    final days = PaceDateUtils.dateRange(from, to)
+        .where((day) => activity.isTargetDay(day.weekday))
+        .toList(growable: false);
+    if (days.isEmpty) return null;
     final hash = _stableHash(
       '${activity.id}:${activity.createdAt.toUtc().millisecondsSinceEpoch}:${monthStart.year}:${monthStart.month}',
     );
-    return minDay + (hash % range);
+    return days[hash % days.length];
   }
 
   static int _stableHash(String input) {

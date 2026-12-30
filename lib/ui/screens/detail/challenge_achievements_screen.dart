@@ -86,7 +86,8 @@ class _AchievementsBody extends ConsumerWidget {
     final completions =
         ref.watch(completionsForActivityProvider(activity.id)).valueOrNull ??
             const [];
-    final completionDateKeys = completions.map((c) => c.dateKey).toSet();
+    final completionDateKeys =
+        ref.watch(doneCompletionKeysProvider(activity.id));
     final photoCompletions =
         completions.where((c) => c.photoPath != null).length;
 
@@ -558,7 +559,7 @@ class _EasterEggTile extends StatelessWidget {
       ),
       subtitle: Text(
         metaUnlocked
-            ? 'Meta trophy unlocked: ${EliteChallengeEasterEggService.metaTrophyTitle}'
+            ? 'Meta trophy unlocked: ${ChallengeEasterEggService.metaTrophyTitle}'
             : '${progress.easterEggsUnlocked}/${progress.easterEggsTarget} monthly eggs found',
         style: theme.textTheme.bodySmall,
       ),
